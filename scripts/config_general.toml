@@ -6,6 +6,8 @@ output_directory = "/home/bjacob/SPH_routines/data/test/"
 aspect_ratio = 4.0
 vertical_cells = 50
 horizontal_cells = 50
+volume_cells = 10
+volume_cells_secondary = "None"
 number_modes = 10
 
 [time]

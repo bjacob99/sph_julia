@@ -59,6 +59,16 @@ function read_config_file(filename::String)
     ncells_x = config["spatial"]["vertical_cells"]
     ncells_y = config["spatial"]["horizontal_cells"]
     nmodes = config["spatial"]["number_modes"]
+
+    volume_cells = get(config["spatial"], "volume_cells", 10)
+    volume_cells_secondary_raw =
+        get(config["spatial"], "volume_cells_secondary", "None")
+
+    volume_cells_secondary =
+        volume_cells_secondary_raw == "None" ? nothing : Int64(volume_cells_secondary_raw)
+    if volume_cells_secondary !== nothing
+        volume_cells_secondary < volume_cells || error("volume_cells_secondary must be smaller than volume_cells")
+    end
     # Time
     ntime = config["time"]["number_time_steps"]
     dt = config["time"]["time_step"]
@@ -106,8 +116,9 @@ function read_config_file(filename::String)
     Ceps2 = config["stochastic_constants"]["Ceps2"]
     # Wrapping into metadata NamedTuple
     params_simu = (initial_directory=initial_directory, save_directory=save_directory, Lx=Lx, Ly=Ly,
-                   ncells_x=ncells_x, ncells_y=ncells_y, hx=Lx/ncells_x, hy=Ly/ncells_y, nmodes=nmodes, ntime=ntime,
-                   dt=dt, alpha=alpha, beta=beta, nparticles=nparticles, init_omega=init_omega, init_ustd=init_ustd,
+                   ncells_x=ncells_x, ncells_y=ncells_y, volume_cells=volume_cells, volume_cells_secondary=volume_cells_secondary,
+                   hx=Lx/ncells_x, hy=Ly/ncells_y, nmodes=nmodes, ntime=ntime, dt=dt,
+                   alpha=alpha, beta=beta, nparticles=nparticles, init_omega=init_omega, init_ustd=init_ustd,
                    init_estd=init_estd, neval_x=neval_x, neval_y=neval_y, freq_out=freq_out, npoly=npoly,
                    gamma1=gamma1, gravity=gravity, kappa=kappa, is_incomp=is_incomp, BC_type=BC_type, etop=etop, ebot=ebottom,
                    grad_e=grad_e, frad_bottom=frad_bottom, C0=C0, C1=C1, C2=C2, Cmu=Cmu, Ceps1=Ceps1, Ceps2=Ceps2,
@@ -351,6 +362,18 @@ function init_simulation(filename::String)
     end
     kernel = (x, h) -> @. ifelse(abs(x) <= h, 5.0/4.0/h*(1.0 + 3.0*abs(x/h)) * (1.0 - abs(x/h))^3, 0.0)
     mean_computer = MeanComputer(kernel, simu_params)
-    volume_computer = MeanComputer(10, length(particles), 1, 1, 10, 10, simu_params.Lx, simu_params.Ly, kernel)
+    volume_computer_primary = MeanComputer(10, length(particles), 1, 1,
+                 simu_params.volume_cells, simu_params.volume_cells,
+                 simu_params.Lx, simu_params.Ly, kernel)
+    if simu_params.volume_cells_secondary === nothing
+        volume_computer = volume_computer_primary
+    else
+        volume_computer_secondary =
+            MeanComputer(10, length(particles), 1, 1,
+                        simu_params.volume_cells_secondary, simu_params.volume_cells_secondary,
+                        simu_params.Lx, simu_params.Ly, kernel)
+
+        volume_computer = (volume_computer_primary, volume_computer_secondary)
+    end
     return particles, mean_computer, volume_computer, simu_params
 end

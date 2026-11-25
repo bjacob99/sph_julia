@@ -359,6 +359,69 @@ function particle_volumes!(particles::Vector{Particle}, volume_computer::MeanCom
     end
 end
 
+function particle_volumes!(particles::Vector{Particle}, volume_computers::Tuple{MeanComputer,MeanComputer}, rho_mean::MeanVariable, kwparams::NamedTuple)
+
+    if kwparams.is_incomp
+        volume = kwparams.Lx * kwparams.Ly / length(particles)
+        for particle in particles
+            particle.volume = volume
+        end
+        return nothing
+    end
+
+    volume_fine, volume_coarse = volume_computers
+
+    nf = kwparams.volume_cells
+    nc = kwparams.volume_cells_secondary
+
+    # Fine density estimate
+    set_particle_positions!(volume_fine, particles)
+    standard_means!(volume_fine, rho_mean)
+    rho_fine = copy(rho_mean.mean_part)
+
+    # Coarse density estimate
+    set_particle_positions!(volume_coarse, particles)
+    standard_means!(volume_coarse, rho_mean)
+    rho_coarse = copy(rho_mean.mean_part)
+
+    hf = volume_fine.hx
+    hc = volume_coarse.hx
+    Lx = kwparams.Lx
+
+    nf2 = nf^2
+    nc2 = nc^2
+    denom = nf2 - nc2
+
+    for (ip, particle) in enumerate(particles)
+
+        # Boundary-corrected fine density
+        cf_bottom = volume_correction(particle.x, hf)
+        cf_top = volume_correction(Lx - particle.x, hf)
+
+        rho_f = rho_fine[ip] / (cf_bottom * cf_top)
+
+        # Boundary-corrected coarse density
+        cc_bottom = volume_correction(particle.x, hc)
+        cc_top = volume_correction(Lx - particle.x, hc)
+
+        rho_c = rho_coarse[ip] / (cc_bottom * cc_top)
+
+        # Richardson density used ONLY to compute the volume
+        rho_corr = (nf2 * rho_f - nc2 * rho_c) / denom
+
+        if !isfinite(rho_corr) || rho_corr <= 0.0
+            error(
+                "Invalid Richardson density for particle $ip: " *
+                "rho_corr=$rho_corr, rho_f=$rho_f, rho_c=$rho_c"
+            )
+        end
+
+        particle.volume = particle.mass / rho_corr
+    end
+
+    return nothing
+end
+
 #=
 Checking sanity of particles
 =#
