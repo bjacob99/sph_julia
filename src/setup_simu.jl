@@ -16,7 +16,7 @@ function get_last_time_index(path::String)
     output_path = joinpath(path, "raw_output")
     filenames = readdir(output_path, sort=false)
     first_time_index = 0
-    pattern = r"particles_(\d+).dat"
+    pattern = r"mean_(\d+).dat"
     for filename in filenames
         m = match(pattern, filename)
         if m !== nothing
